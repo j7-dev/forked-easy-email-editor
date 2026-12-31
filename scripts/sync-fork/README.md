@@ -33,8 +33,9 @@ git status                       # 不乾淨先 commit / stash
 # 2. 一鍵重生 (跑完你會在 build 分支)
 bash scripts/sync-fork/sync.sh
 
-# 3. 驗證
-pnpm install && pnpm build
+# 3. 驗證。packages/ 的 lockfile 是 v6 格式，一定要用 pnpm 8：
+#    pnpm 9 以上會忽略它，把打包進 extensions 的 arco、lodash 等一起換成新版
+for p in core editor extensions; do (cd packages/easy-email-$p && npx pnpm@8 install && npm run build); done
 
 # 4. 測 OK → commit 到 build
 git add -A && git commit -m "build: j7 fork @ $(git rev-parse --short origin/master)"
@@ -68,6 +69,7 @@ git fetch origin && git log --oneline j7/custom..origin/master
 | 改名 | `easy-email-{core,editor,extensions,localization}` → `j7-*`（窄：import / package name / alias key） | codemod | 機械，防彈 |
 | 排版 | 全庫 prettier（`singleAttributePerLine` 等） | `prettier --write`（**預設關閉**，`RUN_PRETTIER=1` 才跑） | 機械，純排版可丟 |
 | **真邏輯①** | `Page` 預設 `hideSubTitle=true, hideSubject=true` | perl 精準改 | **保存** |
+| **真邏輯③** | 三處寫死的英文改走 `t()`：頁面屬性 `Font size (px)`、空白畫布 `Drop a … block here`、深色模式按鈕提示。沒傳 `locale` 時維持原文 | perl 精準改，沒對上就中止 | **保存** |
 | **真邏輯②** | `types.d.ts`（scss module 宣告，配合 sass deps） | owned 檔還原 | **保存** |
 | devDeps | core/editor/extensions 加 sass·postcss 工具鏈 | `add-deps.mjs` | **保存** |
 | demo | custom block 範例等（個人 playground） | owned 檔還原（選配） | 選配 |
@@ -88,6 +90,7 @@ git fetch origin && git log --oneline j7/custom..origin/master
 | 症狀 | 原因 | 處置 |
 |---|---|---|
 | `Page 編輯沒 match` 警告 | upstream 改了 `Page()` 結構 | 讀新版手動套 `= true`，並更新 apply-j7.sh 的 perl |
+| `沒有對上，upstream 改了結構`（中止） | upstream 改了那三處英文的寫法 | 更新 apply-j7.sh 的 `patch_i18n` |
 | owned 還原失敗 | upstream 把 demo 檔搬位 | 更新 apply-j7.sh 的 demo 路徑清單 |
 | build 報找不到 `easy-email-xxx` | upstream 新增第 5 個套件 | 把新套件名加進 apply-j7.sh 改名 alternation |
 | prettier 失敗 | 離線 | 忽略，不影響功能/發佈 |
@@ -97,4 +100,5 @@ git fetch origin && git log --oneline j7/custom..origin/master
 - `sync.sh` — 一鍵編排（fetch → 建 build → 注入 recipe → apply）
 - `apply-j7.sh` — 純轉換（改名 / deps / Page / owned / prettier）
 - `add-deps.mjs` — devDeps 注入器
+- `tests/` — 客製的測試，重生時複製進套件
 - `prettierrc.json` — `.prettierrc` 備份（upstream 已刪，重生需要）

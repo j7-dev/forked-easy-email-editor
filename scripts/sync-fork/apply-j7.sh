@@ -11,7 +11,7 @@
 #   1. .prettierrc       — upstream 已刪，recipe 補回 (排版重生依據)
 #   2. owned 檔還原       — types.d.ts (+ demo, 選配) 從 RECIPE_REF 取回
 #   3. devDeps 注入       — sass / postcss 工具鏈
-#   4. 真邏輯編輯         — Page 預設隱藏主旨 / 副標
+#   4. 真邏輯編輯         — Page 預設隱藏主旨 / 副標、寫死的英文改走 t() 翻譯
 #   5. 改名 codemod       — easy-email-* -> j7-easy-email-*
 #   6. prettier 重排版    — 用 .prettierrc 重生 j7 排版
 #
@@ -60,6 +60,33 @@ else
   echo "    !! 警告: Page 編輯沒 match — upstream 改了 Page 結構。"
   echo "       手動把 $PAGE 的 Page() 參數預設改成 hideSubTitle = true, hideSubject = true"
 fi
+
+echo "    真邏輯: 寫死的英文改走 t()，使用端可用 locale 傳入翻譯，沒傳時維持原文"
+# patch_i18n <檔案> <perl 取代式> <套用後必須出現的字串>；沒對上就中止，避免默默發出漏翻的版本
+patch_i18n() {
+  perl -0pi -e "$2" "$1"
+  if grep -qF -- "$3" "$1"; then
+    echo "    OK $1"
+  else
+    echo "    !! 錯誤: $1 沒有對上，upstream 改了結構，請更新 apply-j7.sh"
+    exit 1
+  fi
+}
+# 頁面屬性的字級欄位
+patch_i18n "$PAGE" \
+  's/label=\x27Font size \(px\)\x27/label={t(\x27Font size (px)\x27)}/' \
+  "label={t('Font size (px)')}"
+# 深色模式按鈕的提示
+EDITOR_INDEX="packages/easy-email-editor/src/components/EmailEditor/index.tsx"
+patch_i18n "$EDITOR_INDEX" \
+  's/title=\{isDarkMode \? (\x27Switch to light mode\x27) : (\x27Switch to dark mode\x27)\}/title={isDarkMode ? t($1) : t($2)}/' \
+  "title={isDarkMode ? t('Switch to light mode') : t('Switch to dark mode')}"
+# 空白畫布的提示。譯文會放進 MJML，要先 escape
+PLACEHOLDER="packages/easy-email-core/src/utils/getPlaceholder.tsx"
+patch_i18n "$PLACEHOLDER" \
+  's/>\$\{text\}</>\${escape(t(text))}</; s/\A(?!import \{ escape \})/import { escape } from \x27lodash\x27;\nimport { t } from \x27\@core\/utils\/I18nManager\x27;\n/' \
+  '>${escape(t(text))}<'
+cp "$RECIPE_DIR/tests/getPlaceholder.test.tsx" packages/easy-email-core/src/utils/__tests__/
 
 echo "==> [5/6] 改名 codemod easy-email-* -> j7-easy-email-*"
 # j7 的改名是「窄」的: 只改 module specifier 與 package.json name/deps key,
